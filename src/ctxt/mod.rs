@@ -21,7 +21,9 @@ use crate::{
 };
 use inkwell::{
     context::Context,
-    targets::{CodeModel, FileType, InitializationConfig, RelocMode, Target, TargetMachine},
+    targets::{
+        CodeModel, FileType, InitializationConfig, RelocMode, Target, TargetMachine, TargetTriple,
+    },
 };
 use nohash_hasher::BuildNoHashHasher;
 use std::{
@@ -38,6 +40,7 @@ pub struct CompileInput {
     pub linker_flags: Vec<String>,
     pub optlevel: OptLevel,
     pub emit: Option<Vec<emit::EmitKind>>,
+    pub target: Option<String>,
 }
 
 /// Defines single compilation context that lives
@@ -144,8 +147,14 @@ impl CompileCtxt {
     ) -> Result<CodegenResults<'llvm>, CompileError> {
         Target::initialize_all(&InitializationConfig::default());
 
-        let target_triple = TargetMachine::get_default_triple();
-        let target = Target::from_triple(&target_triple).unwrap();
+        let target_triple = self
+            .input
+            .target
+            .as_ref()
+            .map(|x| TargetTriple::create(x))
+            .unwrap_or_else(|| TargetMachine::get_default_triple());
+
+        let target = Target::from_triple(&target_triple)?;
         let target_machine = target
             .create_target_machine(
                 &target_triple,
