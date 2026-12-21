@@ -1,20 +1,11 @@
 pub mod errors;
+pub mod opt;
 pub mod source_map;
 
 use crate::{
-    codegen::llvm::{CodeGenerator, CodegenResults},
-    ctxt::{
-        errors::CompileError,
-        source_map::{FileId, SourceMap},
-    },
-    flow::ControlFlowAnalyser,
-    lex::Lexer,
-    link::{LinkResults, Linkage, Linker},
-    parse::{Parser, ast},
-    repr::ReprChecker,
-    resolve::{ResolveResults, Resolver},
-    tycheck::{TypeCheckResults, TypeChecker},
-    util::NoHashMap,
+    codegen::llvm::{CodeGenerator, CodegenResults}, ctxt::{
+        errors::CompileError, opt::OptLevel, source_map::{FileId, SourceMap},
+    }, flow::ControlFlowAnalyser, lex::Lexer, link::{LinkResults, Linkage, Linker}, parse::{Parser, ast}, repr::ReprChecker, resolve::{ResolveResults, Resolver}, tycheck::{TypeCheckResults, TypeChecker}, util::NoHashMap,
 };
 use inkwell::{
     OptimizationLevel,
@@ -29,6 +20,7 @@ pub struct CompileInput {
     pub files: Vec<PathBuf>,
     pub linker: Linker,
     pub linker_flags: Vec<String>,
+    pub optlevel: OptLevel,
 }
 
 /// Defines single compilation context that lives
@@ -141,7 +133,7 @@ impl CompileCtxt {
                 &target_triple,
                 "generic",
                 "",
-                OptimizationLevel::Default,
+                self.input.optlevel.into(),
                 RelocMode::PIC,
                 CodeModel::Default,
             )
