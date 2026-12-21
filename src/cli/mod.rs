@@ -1,9 +1,9 @@
 use crate::{
     ctxt::{
-        CompileCtxt, CompileInput, emit, errors::{ArgumentError, CompileError}, opt::OptLevel,
+        CompileCtxt, CompileInput, emit, errors::CompileError, opt::OptLevel,
     }, link::Linker,
 };
-use clap::{Parser, value_parser};
+use clap::Parser;
 use std::path::PathBuf;
 
 
