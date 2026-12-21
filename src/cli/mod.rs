@@ -1,10 +1,7 @@
 use crate::{
     ctxt::{
-        CompileCtxt, CompileInput,
-        errors::{ArgumentError, CompileError},
-        opt::OptLevel,
-    },
-    link::Linker,
+        CompileCtxt, CompileInput, emit, errors::{ArgumentError, CompileError}, opt::OptLevel,
+    }, link::Linker,
 };
 use clap::{Parser, value_parser};
 use std::path::PathBuf;
@@ -24,6 +21,9 @@ struct Args {
 
     #[arg(short('O'), default_value_t = '0')]
     optlevel: char,
+    
+    #[arg(long, help = "A list of types of output for the compiler to emit")]
+    emit: Option<Vec<emit::EmitKind>>
 }
 
 pub fn run() {
@@ -46,6 +46,7 @@ pub fn run() {
         linker: args.linker.unwrap_or(Linker::Mold),
         linker_flags: args.linker_flags,
         optlevel,
+        emit: args.emit
     });
 
     if let Err(err) = ctxt.compile() {

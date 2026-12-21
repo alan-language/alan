@@ -1,3 +1,4 @@
+pub mod emit;
 pub mod errors;
 pub mod opt;
 pub mod source_map;
@@ -8,9 +9,8 @@ use crate::{
     }, flow::ControlFlowAnalyser, lex::Lexer, link::{LinkResults, Linkage, Linker}, parse::{Parser, ast}, repr::ReprChecker, resolve::{ResolveResults, Resolver}, tycheck::{TypeCheckResults, TypeChecker}, util::NoHashMap,
 };
 use inkwell::{
-    OptimizationLevel,
     context::Context,
-    targets::{CodeModel, InitializationConfig, RelocMode, Target, TargetMachine},
+    targets::{CodeModel, FileType, InitializationConfig, RelocMode, Target, TargetMachine},
 };
 use nohash_hasher::BuildNoHashHasher;
 use std::{fs, path::PathBuf, time::Instant};
@@ -21,6 +21,7 @@ pub struct CompileInput {
     pub linker: Linker,
     pub linker_flags: Vec<String>,
     pub optlevel: OptLevel,
+    pub emit: Option<Vec<emit::EmitKind>>,
 }
 
 /// Defines single compilation context that lives
@@ -126,6 +127,7 @@ impl CompileCtxt {
         ctxt: &'llvm Context,
     ) -> Result<CodegenResults<'llvm>, CompileError> {
         Target::initialize_all(&InitializationConfig::default());
+
         let target_triple = TargetMachine::get_default_triple();
         let target = Target::from_triple(&target_triple).unwrap();
         let target_machine = target
@@ -167,6 +169,40 @@ impl CompileCtxt {
         Ok(linkage.link(&self.input.linker_flags)?)
     }
 
+    fn emit_object<'llvm>(
+        &self,
+        name: &str,
+        codegen_results: &CodegenResults<'llvm>,
+    ) -> Result<(), CompileError> {
+        let mod_name = format!("{}.o", name);
+        let obj_path = PathBuf::from(&mod_name);
+
+        codegen_results.machine.write_to_file(
+            &codegen_results.module,
+            FileType::Object,
+            &obj_path,
+        )?;
+
+        Ok(())
+    }
+
+    fn emit_assembly<'llvm>(
+        &self,
+        name: &str,
+        codegen_results: &CodegenResults<'llvm>,
+    ) -> Result<(), CompileError> {
+        let mod_name = format!("{}.s", name);
+        let obj_path = PathBuf::from(&mod_name);
+
+        codegen_results.machine.write_to_file(
+            &codegen_results.module,
+            FileType::Assembly,
+            &obj_path,
+        )?;
+
+        Ok(())
+    }
+
     pub fn compile(&mut self) -> Result<(), CompileError> {
         println!("{:#?}", self.input.files);
 
@@ -181,7 +217,22 @@ impl CompileCtxt {
         let ctxt = Context::create();
         let codegen_results = self.codegen(typecheck_results, &ctxt)?;
 
-        self.link(codegen_results)?;
+        if let Some(emits) = &self.input.emit {
+            for emit in emits {
+                match emit {
+                    emit::EmitKind::Asm => self.emit_assembly(
+                        &codegen_results.module.get_name().to_string_lossy(),
+                        &codegen_results,
+                    )?,
+                    emit::EmitKind::Obj => self.emit_object(
+                        &codegen_results.module.get_name().to_string_lossy(),
+                        &codegen_results,
+                    )?,
+                };
+            }
+        } else {
+            self.link(codegen_results)?;
+        }
 
         // todo!()
         Ok(())
