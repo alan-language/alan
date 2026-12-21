@@ -22,7 +22,7 @@ struct Args {
     #[arg(short('O'), default_value_t = '0')]
     optlevel: char,
     
-    #[arg(long, help = "A list of types of output for the compiler to emit")]
+    #[arg(long, value_delimiter=',', help = "A list of types of output for the compiler to emit")]
     emit: Option<Vec<emit::EmitKind>>
 }
 
