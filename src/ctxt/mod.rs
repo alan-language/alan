@@ -4,16 +4,32 @@ pub mod opt;
 pub mod source_map;
 
 use crate::{
-    codegen::llvm::{CodeGenerator, CodegenResults}, ctxt::{
-        errors::CompileError, opt::OptLevel, source_map::{FileId, SourceMap},
-    }, flow::ControlFlowAnalyser, lex::Lexer, link::{LinkResults, Linkage, Linker}, parse::{Parser, ast}, repr::ReprChecker, resolve::{ResolveResults, Resolver}, tycheck::{TypeCheckResults, TypeChecker}, util::NoHashMap,
+    codegen::llvm::{CodeGenerator, CodegenResults},
+    ctxt::{
+        errors::CompileError,
+        opt::OptLevel,
+        source_map::{FileId, SourceMap},
+    },
+    flow::ControlFlowAnalyser,
+    lex::Lexer,
+    link::{LinkResults, Linkage, Linker},
+    parse::{Parser, ast},
+    repr::ReprChecker,
+    resolve::{ResolveResults, Resolver},
+    tycheck::{TypeCheckResults, TypeChecker},
+    util::NoHashMap,
 };
 use inkwell::{
     context::Context,
     targets::{CodeModel, FileType, InitializationConfig, RelocMode, Target, TargetMachine},
 };
 use nohash_hasher::BuildNoHashHasher;
-use std::{fs, path::PathBuf, time::Instant};
+use std::{
+    fs::{self, OpenOptions},
+    io::Write,
+    path::PathBuf,
+    time::Instant,
+};
 
 /// Defines compilation's input data
 pub struct CompileInput {
@@ -228,6 +244,18 @@ impl CompileCtxt {
                         &codegen_results.module.get_name().to_string_lossy(),
                         &codegen_results,
                     )?,
+                    emit::EmitKind::Ir => {
+                        let mod_name = codegen_results.module.get_name().to_string_lossy();
+                        let out_path = PathBuf::from(format!("{}.ll", mod_name));
+
+                        let ir = codegen_results.module.print_to_string().to_string();
+
+                        OpenOptions::new()
+                            .create(true)
+                            .write(true)
+                            .open(out_path)?
+                            .write_all(ir.as_bytes())?;
+                    }
                 };
             }
         } else {
