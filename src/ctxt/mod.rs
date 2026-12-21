@@ -27,8 +27,7 @@ use inkwell::{
 };
 use nohash_hasher::BuildNoHashHasher;
 use std::{
-    fs::{self, OpenOptions},
-    io::Write,
+    fs::{self},
     path::PathBuf,
     time::Instant,
 };
