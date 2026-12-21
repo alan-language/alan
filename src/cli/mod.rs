@@ -1,11 +1,21 @@
 use crate::{
     ctxt::{
-        CompileCtxt, CompileInput, emit, errors::CompileError, opt::OptLevel,
+        CompileCtxt, CompileInput, debug::DebugOptions, emit, errors::CompileError, opt::OptLevel,
     }, link::Linker,
 };
-use clap::Parser;
+use clap::{Parser, ValueEnum};
 use std::path::PathBuf;
 
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+enum PrintInnerArg {
+    Ast,
+    Hir,
+    Tir,
+
+    Files,
+    Timings,
+}
 
 #[derive(Parser, Debug)]
 #[command(version, about, long_about = None)]
@@ -23,7 +33,10 @@ struct Args {
     optlevel: char,
     
     #[arg(long, value_delimiter=',', help = "A list of types of output for the compiler to emit")]
-    emit: Option<Vec<emit::EmitKind>>
+    emit: Option<Vec<emit::EmitKind>>,
+
+    #[arg(long, value_delimiter=',', required = false, help = "A list of inner structures to print when file is being compiled")]
+    print_inner: Vec<PrintInnerArg>
 }
 
 pub fn run() {
@@ -41,12 +54,21 @@ pub fn run() {
         }
     };
 
+    let dbg_opts = DebugOptions {
+        print_files: args.print_inner.contains(&PrintInnerArg::Files),
+        print_ast: args.print_inner.contains(&PrintInnerArg::Ast),
+        print_hir: args.print_inner.contains(&PrintInnerArg::Hir),
+        print_tir: args.print_inner.contains(&PrintInnerArg::Tir),
+        print_timings: args.print_inner.contains(&PrintInnerArg::Timings),
+    };
+
     let mut ctxt = CompileCtxt::new(CompileInput {
         files: args.files,
         linker: args.linker.unwrap_or(Linker::Mold),
         linker_flags: args.linker_flags,
         optlevel,
-        emit: args.emit
+        emit: args.emit,
+        dbg_opts
     });
 
     if let Err(err) = ctxt.compile() {

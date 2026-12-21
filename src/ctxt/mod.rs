@@ -1,3 +1,4 @@
+pub mod debug;
 pub mod emit;
 pub mod errors;
 pub mod opt;
@@ -6,6 +7,7 @@ pub mod source_map;
 use crate::{
     codegen::llvm::{CodeGenerator, CodegenResults},
     ctxt::{
+        debug::DebugOptions,
         errors::CompileError,
         opt::OptLevel,
         source_map::{FileId, SourceMap},
@@ -38,6 +40,7 @@ pub struct CompileInput {
     pub linker_flags: Vec<String>,
     pub optlevel: OptLevel,
     pub emit: Option<Vec<emit::EmitKind>>,
+    pub dbg_opts: DebugOptions,
 }
 
 /// Defines single compilation context that lives
@@ -85,8 +88,10 @@ impl CompileCtxt {
             result.insert(file_id, parser.file(file_id)?);
         }
 
-        let time_elapsed = time_before.elapsed().as_secs_f64();
-        println!("Parsed {} lines in {}s", lines_counter, time_elapsed);
+        if self.input.dbg_opts.print_timings {
+            let time_elapsed = time_before.elapsed().as_secs_f64();
+            println!("Parsed {} lines in {}s", lines_counter, time_elapsed);
+        }
 
         Ok(result)
     }
@@ -98,8 +103,10 @@ impl CompileCtxt {
         let resolver = Resolver::new(self);
         let result = resolver.resolve(files)?;
 
-        let time_elapsed = time_before.elapsed().as_secs_f64();
-        println!("Resolved {} files in {}s", files_amount, time_elapsed);
+        if self.input.dbg_opts.print_timings {
+            let time_elapsed = time_before.elapsed().as_secs_f64();
+            println!("Resolved {} files in {}s", files_amount, time_elapsed);
+        }
 
         Ok(result)
     }
@@ -114,11 +121,13 @@ impl CompileCtxt {
         let type_checker = TypeChecker::new(self, &resolve_results.builtins);
         let result = type_checker.check_program(resolve_results.program)?;
 
-        let time_elapsed = time_before.elapsed().as_secs_f64();
-        println!(
-            "Typechecked {} declarations in {}s",
-            decls_amount, time_elapsed
-        );
+        if self.input.dbg_opts.print_timings {
+            let time_elapsed = time_before.elapsed().as_secs_f64();
+            println!(
+                "Typechecked {} declarations in {}s",
+                decls_amount, time_elapsed
+            );
+        }
 
         Ok(result)
     }
@@ -220,12 +229,34 @@ impl CompileCtxt {
     }
 
     pub fn compile(&mut self) -> Result<(), CompileError> {
-        println!("{:#?}", self.input.files);
+        if self.input.dbg_opts.print_files {
+            println!("Files: {:#?}", self.input.files);
+        }
 
         let files = self.read()?;
         let ast = self.parse(files)?;
+
+        if self.input.dbg_opts.print_ast {
+            for (file_id, ast) in &ast {
+                println!(
+                    "== AST for file: {:?}",
+                    self.source_map.get(*file_id).name()
+                );
+                println!("{ast:#?}");
+            }
+        }
+
         let resolve_results = self.resolve(ast.into_values().collect())?;
+
+        if self.input.dbg_opts.print_hir {
+            println!("{:#?}", resolve_results.program);
+        }
+
         let typecheck_results = self.typecheck(resolve_results)?;
+
+        if self.input.dbg_opts.print_tir {
+            println!("{:#?}", typecheck_results.tir);
+        }
 
         self.flow_analyse(&typecheck_results)?;
         self.check_repr(&typecheck_results)?;
@@ -248,13 +279,7 @@ impl CompileCtxt {
                         let mod_name = codegen_results.module.get_name().to_string_lossy();
                         let out_path = PathBuf::from(format!("{}.ll", mod_name));
 
-                        let ir = codegen_results.module.print_to_string().to_string();
-
-                        OpenOptions::new()
-                            .create(true)
-                            .write(true)
-                            .open(out_path)?
-                            .write_all(ir.as_bytes())?;
+                        codegen_results.module.print_to_file(out_path)?;
                     }
                 };
             }
