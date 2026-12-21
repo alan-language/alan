@@ -36,7 +36,10 @@ struct Args {
     emit: Option<Vec<emit::EmitKind>>,
 
     #[arg(long, value_delimiter=',', required = false, help = "A list of inner structures to print when file is being compiled")]
-    print_inner: Vec<PrintInnerArg>
+    print_inner: Vec<PrintInnerArg>,
+    
+    #[arg(long, help = "A target for which program will be compiled to")]
+    target: Option<String>
 }
 
 pub fn run() {
@@ -68,7 +71,8 @@ pub fn run() {
         linker_flags: args.linker_flags,
         optlevel,
         emit: args.emit,
-        dbg_opts
+        dbg_opts,
+        target: args.target
     });
 
     if let Err(err) = ctxt.compile() {
