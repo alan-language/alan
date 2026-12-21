@@ -8,9 +8,21 @@ use miette::Diagnostic;
 use std::io;
 use thiserror::Error;
 
-/// Defines parsing error
+use crate::ctxt::opt::VALID_OPT_LEVELS;
+
+/// Argument parsing error
+#[derive(Error, Diagnostic, Debug)]
+pub enum ArgumentError {
+    #[error("invalid optimization level `{0}`. Use one of these: {VALID_OPT_LEVELS:?}")]
+    InvalidOptLevel(char)
+}
+
+/// Defines compile error
 #[derive(Error, Diagnostic, Debug)]
 pub enum CompileError {
+    #[error(transparent)]
+    #[diagnostic(transparent)]
+    Argument(#[from] ArgumentError),
     #[error(transparent)]
     #[diagnostic(transparent)]
     Lex(#[from] LexError),
