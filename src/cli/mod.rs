@@ -23,7 +23,10 @@ struct Args {
     optlevel: char,
     
     #[arg(long, value_delimiter=',', help = "A list of types of output for the compiler to emit")]
-    emit: Option<Vec<emit::EmitKind>>
+    emit: Option<Vec<emit::EmitKind>>,
+    
+    #[arg(long, help = "A target for which program will be compiled to")]
+    target: Option<String>
 }
 
 pub fn run() {
@@ -46,7 +49,8 @@ pub fn run() {
         linker: args.linker.unwrap_or(Linker::Mold),
         linker_flags: args.linker_flags,
         optlevel,
-        emit: args.emit
+        emit: args.emit,
+        target: args.target
     });
 
     if let Err(err) = ctxt.compile() {
