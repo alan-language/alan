@@ -39,7 +39,10 @@ struct Args {
     target: Option<String>,
 
     #[arg(long, value_delimiter=',', required = false, help = "A list of inner structures to print when file is being compiled")]
-    print_inner: Vec<PrintInnerArg>
+    print_inner: Vec<PrintInnerArg>,
+
+    #[arg(short('o'))]
+    output: Option<PathBuf>
 }
 
 pub fn run() {
@@ -72,7 +75,8 @@ pub fn run() {
         optlevel,
         emit: args.emit,
         target: args.target,
-        dbg_opts
+        dbg_opts,
+        output_path: args.output
     });
 
     if let Err(err) = ctxt.compile() {

@@ -5,7 +5,10 @@ use inkwell::{
     module::Module,
     targets::{FileType, TargetMachine},
 };
-use std::{path::PathBuf, process::Command};
+use std::{
+    path::{Path, PathBuf},
+    process::Command,
+};
 
 pub type LinkResult<T> = Result<T, LinkError>;
 
@@ -44,19 +47,20 @@ impl<'llvm> Linkage<'llvm> {
         Ok(object_file_path)
     }
 
-    fn prepare_output_file_path(&mut self) -> LinkResult<PathBuf> {
+    fn prepare_output_file_path(&mut self) -> PathBuf {
         let output_file_name = self.module.get_name().to_string_lossy();
-        Ok(PathBuf::from(output_file_name.to_string()))
+
+        PathBuf::from(output_file_name.to_string())
     }
 
     fn link_clang(
         &mut self,
-        object_file: PathBuf,
+        object_file: &Path,
         output_file: PathBuf,
         flags: &[String],
     ) -> LinkResult<LinkResults> {
         let ok = Command::new("clang")
-            .arg(&object_file)
+            .arg(object_file)
             .args(flags)
             .args(["-o", &output_file.to_string_lossy()])
             .status()?
@@ -73,7 +77,7 @@ impl<'llvm> Linkage<'llvm> {
 
     fn link_mold(
         &mut self,
-        object_file: PathBuf,
+        object_file: &Path,
         output_file: PathBuf,
         flags: &[String],
     ) -> LinkResult<LinkResults> {
@@ -94,13 +98,17 @@ impl<'llvm> Linkage<'llvm> {
         }
     }
 
-    pub fn link(mut self, flags: &[String]) -> LinkResult<LinkResults> {
+    pub fn link(mut self, flags: &[String], output_file: Option<&Path>) -> LinkResult<LinkResults> {
         let object_file = self.prepare_object_file()?;
-        let output_file = self.prepare_output_file_path()?;
+        let output_file = output_file
+            .map(Path::to_path_buf)
+            .unwrap_or_else(|| self.prepare_output_file_path());
+
+        eprintln!("{output_file:?}");
 
         match self.linker {
-            Linker::Clang => self.link_clang(object_file, output_file, flags),
-            Linker::Mold => self.link_mold(object_file, output_file, flags),
+            Linker::Clang => self.link_clang(&object_file, output_file, flags),
+            Linker::Mold => self.link_mold(&object_file, output_file, flags),
         }
     }
 }
