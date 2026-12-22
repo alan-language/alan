@@ -95,6 +95,15 @@ pub enum TypeCheckError {
         #[label("this value couldn't be call")]
         span: SourceSpan,
     },
+    #[error("type `{ty}` doesn't support field access")]
+    #[diagnostic(code(tycheck::invalid_field_access))]
+    InvalidFieldAccess {
+        ty: String,
+        #[source_code]
+        src: Arc<NamedSource<String>>,
+        #[label("this field access is invalid")]
+        span: SourceSpan,
+    },
     #[error("value of type `{from}` couldn't be casted to of type `{to}`")]
     #[diagnostic(code(tycheck::invalid_cast))]
     InvalidCast {
@@ -163,15 +172,6 @@ pub enum TypeCheckError {
         #[label("this literal is invalid")]
         span: SourceSpan,
     },
-    #[error("`{ty}` is not a struct value")]
-    #[diagnostic(code(tycheck::not_a_struct_value))]
-    NotAStructValue {
-        ty: String,
-        #[source_code]
-        src: Arc<NamedSource<String>>,
-        #[label("this field access is invalid")]
-        span: SourceSpan,
-    },
     #[error("value couldn't be a constant")]
     #[diagnostic(code(tycheck::non_const))]
     NonConst {
@@ -187,6 +187,16 @@ pub enum TypeCheckError {
         #[source_code]
         src: Arc<NamedSource<String>>,
         #[label("this representation is invalid")]
+        span: SourceSpan,
+    },
+    #[error("could not initialize union of type `{ty}`. expected `1` field, got `{got}`")]
+    #[diagnostic(code(tycheck::invalid_union_expr))]
+    InvalidUnionExpr {
+        ty: String,
+        got: usize,
+        #[source_code]
+        src: Arc<NamedSource<String>>,
+        #[label("this union initialization is invalid")]
         span: SourceSpan,
     },
     #[error("`{len}` is wrong array len")]
@@ -206,6 +216,24 @@ pub enum TypeCheckError {
         #[source_code]
         src: Arc<NamedSource<String>>,
         #[label("this field access is invalid")]
+        span: SourceSpan,
+    },
+    #[error("unknown member `{member}` for union `{union_}`")]
+    #[diagnostic(code(tycheck::unknown_union_member))]
+    UnknownUnionMember {
+        member: String,
+        union_: String,
+        #[source_code]
+        src: Arc<NamedSource<String>>,
+        #[label("this field access is invalid")]
+        span: SourceSpan,
+    },
+    #[error("union literal must name its field")]
+    #[diagnostic(code(tycheck::union_positional_init))]
+    UnionPositionalInit {
+        #[source_code]
+        src: Arc<NamedSource<String>>,
+        #[label("this literal is invalid")]
         span: SourceSpan,
     },
 }

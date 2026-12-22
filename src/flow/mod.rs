@@ -127,6 +127,11 @@ impl<'a> ControlFlowAnalyser<'a> {
 
                 Ok(())
             }
+            ExprKind::Union { member, .. } => {
+                self.analyze_expr(&member.value)?;
+
+                Ok(())
+            }
             ExprKind::Bin { lhs, rhs, .. } => {
                 self.analyze_expr(&lhs)?;
                 self.analyze_expr(&rhs)?;
@@ -314,6 +319,7 @@ impl<'a> ControlFlowAnalyser<'a> {
             ConstValue::Value(expr) => self.analyze_expr(expr),
             ConstValue::Struct { .. }
             | ConstValue::Enum { .. }
+            | ConstValue::Union { .. }
             | ConstValue::ExternalProc { .. } => Ok(()),
         }
     }

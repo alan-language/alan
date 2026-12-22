@@ -233,7 +233,7 @@ impl<'a> Resolver<'a> {
         ty: Box<ast::Expr>,
         fields: ast::StructInitFields,
     ) -> ResolveResult<hir::ExprKind> {
-        Ok(hir::ExprKind::Struct {
+        Ok(hir::ExprKind::Constructor {
             ty: match ty.kind {
                 ast::ExprKind::Id(id) => self.lookup_symbol(ty.span, &id)?,
                 _ => {
@@ -244,18 +244,18 @@ impl<'a> Resolver<'a> {
                 }
             },
             fields: match fields {
-                ast::StructInitFields::Named(vec) => hir::StructInitFields::Named(
+                ast::StructInitFields::Named(vec) => hir::ConstructorFields::Named(
                     vec.into_iter()
                         .map(|f| {
-                            Ok(hir::StructFieldInit {
+                            Ok(hir::ConstructorField {
                                 span: f.span,
                                 name: f.name,
                                 value: self.resolve_expr(f.value)?,
                             })
                         })
-                        .collect::<ResolveResult<ThinVec<hir::StructFieldInit>>>()?,
+                        .collect::<ResolveResult<ThinVec<hir::ConstructorField>>>()?,
                 ),
-                ast::StructInitFields::Ordered(vec) => hir::StructInitFields::Ordered(
+                ast::StructInitFields::Ordered(vec) => hir::ConstructorFields::Ordered(
                     vec.into_iter()
                         .map(|e| self.resolve_expr(e))
                         .collect::<ResolveResult<ThinVec<hir::Expr>>>()?,
@@ -646,6 +646,24 @@ impl<'a> Resolver<'a> {
         })
     }
 
+    fn resolve_union_const_value(
+        &mut self,
+        members: Vec<ast::UnionMember>,
+    ) -> ResolveResult<hir::ConstValue> {
+        Ok(hir::ConstValue::Union {
+            members: members
+                .into_iter()
+                .map(|f| {
+                    Ok(hir::UnionMember {
+                        span: f.span,
+                        name: f.name,
+                        hint: self.resolve_type_hint(f.hint)?,
+                    })
+                })
+                .collect::<ResolveResult<Vec<_>>>()?,
+        })
+    }
+
     fn resolve_proc_const_value(
         &mut self,
         params: Vec<ast::ProcParam>,
@@ -717,6 +735,7 @@ impl<'a> Resolver<'a> {
             ast::ConstValue::Enum { repr, members } => {
                 self.resolve_enum_const_value(repr, members)?
             }
+            ast::ConstValue::Union { members } => self.resolve_union_const_value(members)?,
             ast::ConstValue::Proc {
                 params,
                 result,

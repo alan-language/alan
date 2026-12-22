@@ -13,7 +13,7 @@ use crate::{
             AssignOp, BinOp, Block, CaseArm, ConstDecl, ConstValue, Decl, DeclInit, DeclKind,
             DeferKind, Directive, EnumMember, Expr, ExprKind, FieldAccess, File, Lit, ProcParam,
             Stmt, StmtKind, StructField, StructFieldInit, StructInitFields, TypeHint, TypeHintKind,
-            UnOp, VarDecl,
+            UnOp, UnionMember, VarDecl,
         },
         errors::ParseError,
     },
@@ -1053,6 +1053,28 @@ impl<'a, 'b> Parser<'a, 'b> {
         Ok(ConstValue::Enum { repr, members })
     }
 
+    fn union_value(&mut self) -> ParseResult<ConstValue> {
+        self.bump()?;
+
+        let (_, members) = self.sep_by(
+            TokenKind::Semi,
+            Some(TokenKind::Lbrace),
+            Some(TokenKind::Rbrace),
+            |p| {
+                let name = p.expect(TokenKind::Id)?;
+                p.expect(TokenKind::Colon)?;
+                let hint = p.type_hint()?;
+                Ok(UnionMember {
+                    span: name.span + hint.span,
+                    name: name.lexeme,
+                    hint,
+                })
+            },
+        )?;
+
+        Ok(ConstValue::Union { members })
+    }
+
     fn proc_value(&mut self, empty_params: bool) -> ParseResult<ConstValue> {
         let (_, params) = if empty_params {
             let start = self.bump()?;
@@ -1142,6 +1164,7 @@ impl<'a, 'b> Parser<'a, 'b> {
         match self.peek()?.kind {
             TokenKind::Struct => self.struct_value(),
             TokenKind::Enum => self.enum_value(),
+            TokenKind::Union => self.union_value(),
             TokenKind::DoubleBar => self.proc_value(true),
             TokenKind::Bar => self.proc_value(false),
             TokenKind::Extern => self.extern_proc_value(),

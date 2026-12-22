@@ -8,6 +8,7 @@ print_s8 :: extern "print_s8" |num: s8|;
 print_s16 :: extern "print_s16" |num: s16|;
 print_s32 :: extern "print_s32" |num: s32|;
 print_s64 :: extern "print_s64" |num: s64|;
+print_bool :: extern "print_bool" |value: bool|;
 print_char :: extern "print_char" |error: s8|;
 
 _raw_print :: extern "print" |text: *u8|;

@@ -365,6 +365,7 @@ impl<'a, 'b> Lexer<'a, 'b> {
             "defer" => TokenKind::Defer,
             "struct" => TokenKind::Struct,
             "enum" => TokenKind::Enum,
+            "union" => TokenKind::Union,
             "extern" => TokenKind::Extern,
             "as" => TokenKind::As,
             "size_of" => TokenKind::SizeOf,

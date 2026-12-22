@@ -28,4 +28,14 @@ pub enum ReprError {
         #[related]
         markers: Vec<Marker>,
     },
+    #[error("union `{union_}` is empty")]
+    #[diagnostic(code(tycheck::empty_union))]
+    EmptyUnion {
+        member: String,
+        union_: String,
+        #[source_code]
+        src: Arc<NamedSource<String>>,
+        #[label("this union could not be represented in memory")]
+        span: SourceSpan,
+    },
 }

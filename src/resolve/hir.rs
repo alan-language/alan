@@ -29,15 +29,15 @@ pub struct TypeHint {
 }
 
 #[derive(Clone, Debug)]
-pub struct StructFieldInit {
+pub struct ConstructorField {
     pub span: Span,
     pub name: String,
     pub value: Expr,
 }
 
 #[derive(Clone, Debug)]
-pub enum StructInitFields {
-    Named(ThinVec<StructFieldInit>),
+pub enum ConstructorFields {
+    Named(ThinVec<ConstructorField>),
     Ordered(ThinVec<Expr>),
 }
 
@@ -46,9 +46,9 @@ pub enum ExprKind {
     Lit(Lit),
     Tuple(ThinVec<Expr>),
     Array(ThinVec<Expr>),
-    Struct {
+    Constructor {
         ty: SymbolId,
-        fields: StructInitFields,
+        fields: ConstructorFields,
     },
     Bin {
         lhs: Box<Expr>,
@@ -187,6 +187,13 @@ pub struct EnumMember {
 }
 
 #[derive(Clone, Debug)]
+pub struct UnionMember {
+    pub span: Span,
+    pub name: String,
+    pub hint: TypeHint,
+}
+
+#[derive(Clone, Debug)]
 pub struct ProcParam {
     pub span: Span,
     pub name: String,
@@ -202,6 +209,9 @@ pub enum ConstValue {
     Enum {
         repr: Option<TypeHint>,
         members: Vec<EnumMember>,
+    },
+    Union {
+        members: Vec<UnionMember>,
     },
     Proc {
         params: Vec<ProcParam>,

@@ -2,12 +2,19 @@ use crate::{
     lex::{span::Span, token::Token},
     parse::ast::{AssignOp, BinOp, DeclInit, FieldAccess, Lit, UnOp},
     resolve::symbol::SymbolId,
-    tycheck::ty::{StructId, TypeId},
+    tycheck::ty::{StructId, TypeId, UnionId},
 };
 use thin_vec::ThinVec;
 
 #[derive(Clone, Debug)]
 pub struct StructFieldInit {
+    pub span: Span,
+    pub name: String,
+    pub value: Expr,
+}
+
+#[derive(Clone, Debug)]
+pub struct UnionMemberInit {
     pub span: Span,
     pub name: String,
     pub value: Expr,
@@ -27,6 +34,10 @@ pub enum ExprKind {
     Struct {
         id: StructId,
         fields: ThinVec<StructFieldInit>,
+    },
+    Union {
+        id: UnionId,
+        member: Box<UnionMemberInit>,
     },
     Bin {
         lhs: Box<Expr>,
@@ -170,6 +181,13 @@ pub struct EnumMember {
 }
 
 #[derive(Clone, Debug)]
+pub struct UnionMember {
+    pub span: Span,
+    pub name: String,
+    pub ty: TypeId,
+}
+
+#[derive(Clone, Debug)]
 pub struct ProcParam {
     pub span: Span,
     pub name: String,
@@ -185,6 +203,9 @@ pub enum ConstValue {
     Enum {
         repr: TypeId,
         members: Vec<EnumMember>,
+    },
+    Union {
+        members: Vec<UnionMember>,
     },
     Proc {
         params: Vec<ProcParam>,

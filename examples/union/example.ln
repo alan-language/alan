@@ -1,0 +1,23 @@
+ValueKind :: enum {
+    INT;
+    FLOAT;
+    BOOL;
+}
+
+ValueData :: union {
+    as_int: s64;
+    as_float: f64;
+    as_bool: bool;
+}
+
+Value :: struct {
+    kind: ValueKind;
+    data: ValueData;
+}
+
+main :: || {
+    value := Value.{kind = INT, data = ValueData.{ as_int = 10 }};
+    print_s64(value.data.as_int);
+    print_bool(value.data.as_bool);
+    print_empty_ln();
+}

@@ -274,6 +274,13 @@ pub struct StructField {
 }
 
 #[derive(Clone, Debug)]
+pub struct UnionMember {
+    pub span: Span,
+    pub name: String,
+    pub hint: TypeHint,
+}
+
+#[derive(Clone, Debug)]
 pub struct EnumMember {
     pub span: Span,
     pub name: String,
@@ -296,6 +303,9 @@ pub enum ConstValue {
         repr: Option<TypeHint>,
         members: Vec<EnumMember>,
     },
+    Union {
+        members: Vec<UnionMember>,
+    },
     Proc {
         params: Vec<ProcParam>,
         result: Option<TypeHint>,
@@ -312,7 +322,10 @@ pub enum ConstValue {
 impl ConstValue {
     pub(crate) fn has_closing_brace(&self) -> bool {
         match self {
-            ConstValue::Struct { .. } | ConstValue::Enum { .. } | ConstValue::Proc { .. } => true,
+            ConstValue::Struct { .. }
+            | ConstValue::Enum { .. }
+            | ConstValue::Union { .. }
+            | ConstValue::Proc { .. } => true,
             ConstValue::ExternalProc { .. } | ConstValue::Value(_) => false,
         }
     }

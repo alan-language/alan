@@ -1,11 +1,11 @@
 use crate::{
     ctxt::{
         CompileCtxt, CompileInput, debug::DebugOptions, emit, errors::CompileError, opt::OptLevel,
-    }, link::Linker,
+    },
+    link::Linker,
 };
 use clap::{Parser, ValueEnum};
 use std::path::PathBuf;
-
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 enum PrintInnerArg {
@@ -31,15 +31,24 @@ struct Args {
 
     #[arg(short('O'), default_value_t = '0')]
     optlevel: char,
-    
-    #[arg(long, value_delimiter=',', help = "A list of types of output for the compiler to emit")]
+
+    #[arg(
+        long,
+        value_delimiter = ',',
+        help = "A list of types of output for the compiler to emit"
+    )]
     emit: Option<Vec<emit::EmitKind>>,
-    
+
     #[arg(long, help = "A target for which program will be compiled to")]
     target: Option<String>,
 
-    #[arg(long, value_delimiter=',', required = false, help = "A list of inner structures to print when file is being compiled")]
-    print_inner: Vec<PrintInnerArg>
+    #[arg(
+        long,
+        value_delimiter = ',',
+        required = false,
+        help = "A list of inner structures to print when file is being compiled"
+    )]
+    print_inner: Vec<PrintInnerArg>,
 }
 
 pub fn run() {
@@ -52,7 +61,7 @@ pub fn run() {
             let report: miette::Report = err.into();
 
             eprintln!("{report:?}");
-            
+
             return;
         }
     };
@@ -72,7 +81,7 @@ pub fn run() {
         optlevel,
         emit: args.emit,
         target: args.target,
-        dbg_opts
+        dbg_opts,
     });
 
     if let Err(err) = ctxt.compile() {

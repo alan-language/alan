@@ -15,6 +15,7 @@ pub enum TokenKind {
     Defer,       // `defer` keyword
     Struct,      // `struct` keyword
     Enum,        // `enum` keyword
+    Union,       // `union` keyword
     Extern,      // `extern` keyword
     As,          // `as` keyword
     SizeOf,      // `size_of` keyword

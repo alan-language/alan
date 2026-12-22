@@ -7,12 +7,13 @@ use crate::{
     tycheck::{
         tir::{
             Block, CaseArm, ConstDecl, ConstValue, Decl, DeclKind, DeferKind, EnumMember, Expr,
-            ExprKind, IntrinsicField, ProcParam, Program, Stmt, StmtKind, StructFieldInit, VarDecl,
+            ExprKind, IntrinsicField, ProcParam, Program, Stmt, StmtKind, StructFieldInit,
+            UnionMemberInit, VarDecl,
         },
         ty::{
             StructId,
             Type::{self},
-            TypeId, TypeTable,
+            TypeId, TypeTable, UnionId,
         },
     },
     util::NoHashMap,
@@ -257,6 +258,33 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
                 let repr = self.types.get_enum(*enum_id).repr;
                 self.lower_type(repr)
             }
+            Type::Union(union_id) => {
+                let union_ = self.types.get_union(*union_id);
+                let tys = union_
+                    .members
+                    .iter()
+                    .map(|m| self.lower_type(m.ty))
+                    .collect::<Vec<_>>();
+
+                let size = tys
+                    .iter()
+                    .map(|ty| self.target_data.get_abi_size(ty))
+                    .max()
+                    .expect("bug: empty union");
+                let max_align_ty = tys
+                    .into_iter()
+                    .max_by_key(|ty| self.target_data.get_abi_alignment(ty))
+                    .expect("bug: empty union");
+
+                let mut fields = vec![max_align_ty];
+                let pad = size - self.target_data.get_abi_size(&max_align_ty);
+
+                if pad > 0 {
+                    fields.push(self.ctxt.i8_type().array_type(pad as u32).into());
+                }
+
+                self.ctxt.struct_type(&fields, false).into()
+            }
             Type::Comptime(_) | Type::INVALID => unreachable!(),
         };
 
@@ -396,12 +424,31 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
 
             value = self
                 .builder
-                .build_insert_value(value, expr, idx as u32, "tuple")
+                .build_insert_value(value, expr, idx as u32, "struct")
                 .unwrap()
                 .into_struct_value();
         }
 
         Ok(value.into())
+    }
+
+    #[allow(unused)]
+    fn lower_union_expr(
+        &mut self,
+        ty: TypeId,
+        union_id: UnionId,
+        member: UnionMemberInit,
+    ) -> CodegenResult<BasicValueEnum<'llvm>> {
+        let ty = self.lower_type(ty).into_struct_type();
+
+        let value = self
+            .lower_expr(member.value)?
+            .expect("bug: no value for union initializer");
+
+        let union_value = self.builder.build_alloca(ty, "union_value")?;
+        self.builder.build_store(union_value, value)?;
+
+        Ok(union_value.into())
     }
 
     fn lower_int_bin_expr(
@@ -593,6 +640,7 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
             | Type::Slice(_)
             | Type::Array { .. }
             | Type::Struct(_)
+            | Type::Union(_)
             | Type::Comptime(_) => unreachable!(),
         }
     }
@@ -889,6 +937,9 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
             ExprKind::Struct { id, fields } => {
                 Ok(Some(self.lower_struct_expr(expr.ty, id, fields)?))
             }
+            ExprKind::Union { id, member } => {
+                Ok(Some(self.lower_union_expr(expr.ty, id, *member)?))
+            }
             ExprKind::Bin { lhs, rhs, op } => Ok(Some(self.lower_bin_expr(lhs, rhs, op)?)),
             ExprKind::Un { value, op } => Ok(Some(self.lower_un_expr(value, op)?)),
             ExprKind::Cast { value, ty } => Ok(Some(self.lower_cast_expr(value, ty)?)),
@@ -925,7 +976,12 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
                             .get_struct(*struct_id)
                             .field_idx(&name)
                             .expect("bug: no index for field found"),
-                        _ => panic!("bug: non-struct value in field expr"),
+                        Type::Union(union_id) => self
+                            .types
+                            .get_union(*union_id)
+                            .member_idx(&name)
+                            .expect("bug: no index for member found"),
+                        _ => panic!("bug: not a struct and not a union value in field expr"),
                     };
 
                     let value = self.lower_place(*value)?;

@@ -179,6 +179,8 @@ impl CompileCtxt {
             CodeGenerator::new(ctxt, "test", &typecheck_results.types_table, target_data);
         let module = code_generator.lower_program(typecheck_results.tir)?;
 
+        println!("{}", module.to_string());
+
         module.verify()?;
 
         let results = CodegenResults {

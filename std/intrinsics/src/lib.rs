@@ -54,6 +54,12 @@ pub extern "C" fn print_s64(num: i64) {
 }
 
 #[unsafe(no_mangle)]
+pub extern "C" fn print_bool(value: bool) {
+    print!("{value}");
+    flush();
+}
+
+#[unsafe(no_mangle)]
 pub extern "C" fn print_char(ch: std::os::raw::c_char) {
     print!("{ch}");
     flush();

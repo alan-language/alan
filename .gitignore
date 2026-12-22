@@ -5,3 +5,4 @@
 
 /std/intrinsics/target
 **/*.o
+**/*.s

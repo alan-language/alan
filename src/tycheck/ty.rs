@@ -19,6 +19,12 @@ pub struct EnumId(pub u32);
 impl_no_hash!(EnumId);
 impl_display_for_id!(EnumId);
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct UnionId(pub u32);
+
+impl_no_hash!(UnionId);
+impl_display_for_id!(UnionId);
+
 #[derive(Debug, Clone, Eq)]
 pub enum Type {
     S8,
@@ -41,6 +47,7 @@ pub enum Type {
     Array { ty: TypeId, len: usize },
     Struct(StructId),
     Enum(EnumId),
+    Union(UnionId),
     Comptime(Comptime),
     INVALID,
 }
@@ -75,6 +82,7 @@ impl PartialEq for Type {
             (Self::Tuple(l0), Self::Tuple(r0)) => l0 == r0,
             (Self::Struct(l0), Self::Struct(r0)) => l0 == r0,
             (Self::Enum(l0), Self::Enum(r0)) => l0 == r0,
+            (Self::Union(l0), Self::Union(r0)) => l0 == r0,
             (Self::Comptime(l0), Self::Comptime(r0)) => l0 == r0,
             _ => core::mem::discriminant(self) == core::mem::discriminant(other),
         }
@@ -120,9 +128,11 @@ impl Type {
             ),
             Type::Struct(id) => tt.get_struct(*id).name.clone(),
             Type::Enum(id) => tt.get_enum(*id).name.clone(),
+            Type::Union(id) => tt.get_union(*id).name.clone(),
             Type::Comptime(comptime) => match comptime {
                 Comptime::Struct(id) => format!("@{}", tt.get_struct(*id).name),
                 Comptime::Enum(id) => format!("@{}", tt.get_enum(*id).name),
+                Comptime::Union(id) => format!("@{}", tt.get_union(*id).name),
                 Comptime::Primitive(primitive) => match primitive {
                     ComptimePrimitive::S8 => "@s8",
                     ComptimePrimitive::S16 => "@s16",
@@ -254,6 +264,30 @@ pub struct Enum {
     pub members: Vec<SymbolId>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnionMember {
+    pub name: String,
+    pub span: Span,
+    pub ty: TypeId,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Union {
+    pub name: String,
+    pub span: Span,
+    pub members: Vec<UnionMember>,
+}
+
+impl Union {
+    pub fn member(&self, name: &str) -> Option<&UnionMember> {
+        self.members.iter().find(|f| f.name == name)
+    }
+
+    pub fn member_idx(&self, name: &str) -> Option<usize> {
+        self.members.iter().position(|f| f.name == name)
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ComptimePrimitive {
     S8,
@@ -295,6 +329,7 @@ impl Display for ComptimePrimitive {
 pub enum Comptime {
     Struct(StructId),
     Enum(EnumId),
+    Union(UnionId),
     Primitive(ComptimePrimitive),
 }
 
@@ -302,6 +337,7 @@ pub struct TypeTable {
     types: Vec<Type>,
     structs: Vec<Struct>,
     enums: Vec<Enum>,
+    unions: Vec<Union>,
 }
 
 impl TypeTable {
@@ -310,6 +346,7 @@ impl TypeTable {
             types: vec![],
             structs: vec![],
             enums: vec![],
+            unions: vec![],
         }
     }
 
@@ -327,6 +364,10 @@ impl TypeTable {
 
     pub fn enums(&self) -> &[Enum] {
         &self.enums
+    }
+
+    pub fn unions(&self) -> &[Union] {
+        &self.unions
     }
 
     pub fn intern_type(&mut self, ty: Type) -> TypeId {
@@ -367,6 +408,19 @@ impl TypeTable {
 
     pub fn get_enum_mut(&mut self, id: EnumId) -> &mut Enum {
         &mut self.enums[id.0 as usize]
+    }
+
+    pub fn intern_union(&mut self, e: Union) -> UnionId {
+        self.unions.push(e);
+        UnionId(self.unions.len() as u32 - 1)
+    }
+
+    pub fn get_union(&self, id: UnionId) -> &Union {
+        &self.unions[id.0 as usize]
+    }
+
+    pub fn get_union_mut(&mut self, id: UnionId) -> &mut Union {
+        &mut self.unions[id.0 as usize]
     }
 
     pub fn s8(&mut self) -> TypeId {
@@ -452,6 +506,10 @@ impl TypeTable {
 
     pub fn enum_(&mut self, id: EnumId) -> TypeId {
         self.intern_type(Type::Enum(id))
+    }
+
+    pub fn union_(&mut self, id: UnionId) -> TypeId {
+        self.intern_type(Type::Union(id))
     }
 
     pub fn invalid(&mut self) -> TypeId {

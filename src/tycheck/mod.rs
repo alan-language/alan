@@ -12,7 +12,7 @@ use crate::{
         tir::IntrinsicField,
         ty::{
             Comptime, ComptimePrimitive, Enum, Struct, StructField, StructId, Type, TypeId,
-            TypeTable,
+            TypeTable, Union, UnionId, UnionMember,
         },
     },
     util::NoHashMap,
@@ -215,6 +215,7 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
             Type::Comptime(ct) => match ct {
                 Comptime::Struct(id) => Ok(self.type_table.struct_(*id)),
                 Comptime::Enum(id) => Ok(self.type_table.enum_(*id)),
+                Comptime::Union(id) => Ok(self.type_table.union_(*id)),
                 Comptime::Primitive(prim) => Ok(match prim {
                     ComptimePrimitive::S8 => self.type_table.s8(),
                     ComptimePrimitive::S16 => self.type_table.s16(),
@@ -596,11 +597,11 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
     fn infer_struct_named_fields(
         &mut self,
         struct_id: StructId,
-        fields_initializers: ThinVec<hir::StructFieldInit>,
+        field_initializers: ThinVec<hir::ConstructorField>,
     ) -> TypeCheckResult<ThinVec<tir::StructFieldInit>> {
         let mut result = thin_vec![];
 
-        for field_initializer in fields_initializers {
+        for field_initializer in field_initializers {
             let field = self
                 .type_table
                 .get_struct(struct_id)
@@ -609,17 +610,18 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
 
             match field {
                 Some(field) => {
-                    let expr = self.infer_expr(
+                    let value = self.infer_expr(
                         field_initializer.value,
                         Some(Expectation {
                             span: Some(field.span),
                             ty: field.ty,
                         }),
                     )?;
+
                     result.push(tir::StructFieldInit {
                         span: field_initializer.span,
                         name: field.name.clone(),
-                        value: expr,
+                        value,
                     })
                 }
                 None => {
@@ -642,19 +644,19 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
         &mut self,
         span: Span,
         struct_id: StructId,
-        fields_initializers: ThinVec<hir::Expr>,
+        field_initializers: ThinVec<hir::Expr>,
     ) -> TypeCheckResult<ThinVec<tir::StructFieldInit>> {
         let mut result = thin_vec![];
 
         let fields = self.type_table.get_struct(struct_id).fields.clone();
-        if fields.len() != fields_initializers.len() {
-            return Err(self.arity_missmatch(fields.len(), fields_initializers.len(), span));
+        if fields.len() != field_initializers.len() {
+            return Err(self.arity_missmatch(fields.len(), field_initializers.len(), span));
         }
 
-        for (field, init) in fields.into_iter().zip(fields_initializers) {
+        for (field, init) in fields.into_iter().zip(field_initializers) {
             let init_span = init.span;
 
-            let expr = self.infer_expr(
+            let value = self.infer_expr(
                 init,
                 Some(Expectation {
                     span: Some(field.span),
@@ -665,38 +667,22 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
             result.push(tir::StructFieldInit {
                 span: init_span,
                 name: field.name.clone(),
-                value: expr,
+                value,
             });
         }
 
         Ok(result)
     }
 
-    fn infer_struct_expr(
+    fn infer_struct_constructor(
         &mut self,
         span: Span,
-        ty: SymbolId,
-        fields: hir::StructInitFields,
+        struct_id: StructId,
+        fields: hir::ConstructorFields,
     ) -> TypeCheckResult<tir::Expr> {
-        let struct_ty = *self
-            .symbol_types
-            .get(&ty)
-            .expect("bug: no struct lit sym type");
-
-        let struct_id = match self.type_table.get_type(struct_ty) {
-            Type::Comptime(Comptime::Struct(struct_id)) => *struct_id,
-            other => {
-                return Err(TypeCheckError::NotAStructType {
-                    src: self.named_source(span.file),
-                    span: span.span,
-                    ty: other.to_string(&self.type_table),
-                });
-            }
-        };
-
         let fields = match fields {
-            hir::StructInitFields::Named(vec) => self.infer_struct_named_fields(struct_id, vec)?,
-            hir::StructInitFields::Ordered(vec) => {
+            hir::ConstructorFields::Named(vec) => self.infer_struct_named_fields(struct_id, vec)?,
+            hir::ConstructorFields::Ordered(vec) => {
                 self.infer_struct_ordered_fields(span, struct_id, vec)?
             }
         };
@@ -709,6 +695,112 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
             },
             ty: self.type_table.struct_(struct_id),
         })
+    }
+
+    fn infer_union_member(
+        &mut self,
+        span: Span,
+        union_id: UnionId,
+        mut field_initializers: ThinVec<hir::ConstructorField>,
+    ) -> TypeCheckResult<tir::UnionMemberInit> {
+        if field_initializers.len() != 1 {
+            return Err(TypeCheckError::InvalidUnionExpr {
+                ty: self.type_table.get_union(union_id).name.clone(),
+                got: field_initializers.len(),
+                src: self.named_source(span.file),
+                span: span.span,
+            });
+        }
+
+        // Safety: we checked above that there is one field initializer
+        let member_initializer = field_initializers.pop().unwrap();
+
+        let member = self
+            .type_table
+            .get_union(union_id)
+            .member(&member_initializer.name)
+            .cloned();
+
+        match member {
+            Some(member) => {
+                let value = self.infer_expr(
+                    member_initializer.value,
+                    Some(Expectation {
+                        span: Some(member.span),
+                        ty: member.ty,
+                    }),
+                )?;
+                Ok(tir::UnionMemberInit {
+                    span: member_initializer.span,
+                    name: member.name.clone(),
+                    value,
+                })
+            }
+            None => {
+                let union_name = self.type_table.get_union(union_id).name.clone();
+
+                return Err(TypeCheckError::UnknownUnionMember {
+                    member: member_initializer.name,
+                    union_: union_name,
+                    src: self.named_source(member_initializer.span.file),
+                    span: member_initializer.span.span,
+                });
+            }
+        }
+    }
+
+    fn infer_union_constructor(
+        &mut self,
+        span: Span,
+        union_id: UnionId,
+        fields: hir::ConstructorFields,
+    ) -> TypeCheckResult<tir::Expr> {
+        let member = match fields {
+            hir::ConstructorFields::Named(field_initializers) => {
+                self.infer_union_member(span, union_id, field_initializers)?
+            }
+            hir::ConstructorFields::Ordered(_) => {
+                return Err(TypeCheckError::UnionPositionalInit {
+                    src: self.named_source(span.file),
+                    span: span.span,
+                });
+            }
+        };
+
+        Ok(tir::Expr {
+            span,
+            kind: tir::ExprKind::Union {
+                id: union_id,
+                member: Box::new(member),
+            },
+            ty: self.type_table.union_(union_id),
+        })
+    }
+
+    fn infer_constructor_expr(
+        &mut self,
+        span: Span,
+        ty: SymbolId,
+        fields: hir::ConstructorFields,
+    ) -> TypeCheckResult<tir::Expr> {
+        let struct_ty = *self
+            .symbol_types
+            .get(&ty)
+            .expect("bug: no struct lit sym type");
+
+        match self.type_table.get_type(struct_ty) {
+            Type::Comptime(Comptime::Struct(struct_id)) => {
+                self.infer_struct_constructor(span, *struct_id, fields)
+            }
+            Type::Comptime(Comptime::Union(union_id)) => {
+                self.infer_union_constructor(span, *union_id, fields)
+            }
+            other => Err(TypeCheckError::NotAStructType {
+                src: self.named_source(span.file),
+                span: span.span,
+                ty: other.to_string(&self.type_table),
+            }),
+        }
     }
 
     fn infer_bin_expr(
@@ -925,6 +1017,22 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
                     span: span.span,
                 }),
             },
+            Type::Union(union_id) => match self.type_table.get_union(union_id).member(&field) {
+                Some(member) => Ok(tir::Expr {
+                    span,
+                    kind: tir::ExprKind::Field {
+                        value: Box::new(value),
+                        kind: ast::FieldAccess::Name(member.name.clone()),
+                    },
+                    ty: member.ty,
+                }),
+                None => Err(TypeCheckError::UnknownUnionMember {
+                    member: field.to_owned(),
+                    union_: self.type_table.get_union(union_id).name.clone(),
+                    src: self.named_source(span.file),
+                    span: span.span,
+                }),
+            },
             other => match self.try_find_field_intrinsic_and_its_type(&other, field) {
                 Some((field, ty)) => Ok(tir::Expr {
                     span,
@@ -934,7 +1042,7 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
                     },
                     ty,
                 }),
-                None => Err(TypeCheckError::NotAStructValue {
+                None => Err(TypeCheckError::InvalidFieldAccess {
                     ty: other.to_string(&self.type_table),
                     src: self.named_source(span.file),
                     span: span.span,
@@ -1154,7 +1262,9 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
             hir::ExprKind::Lit(lit) => self.infer_lit_expr(expr.span, lit, expectation),
             hir::ExprKind::Tuple(vec) => self.infer_tuple_expr(expr.span, vec, expectation),
             hir::ExprKind::Array(vec) => self.infer_array_expr(expr.span, vec, expectation),
-            hir::ExprKind::Struct { ty, fields } => self.infer_struct_expr(expr.span, ty, fields),
+            hir::ExprKind::Constructor { ty, fields } => {
+                self.infer_constructor_expr(expr.span, ty, fields)
+            }
             hir::ExprKind::Bin { lhs, rhs, op } => {
                 self.infer_bin_expr(expr.span, lhs, rhs, op, expectation)
             }
@@ -1510,6 +1620,28 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
         Ok(())
     }
 
+    fn register_union_const_decl(
+        &mut self,
+        name: &str,
+        span: Span,
+        sym: SymbolId,
+    ) -> TypeCheckResult<()> {
+        let union_ = Union {
+            name: name.to_owned(),
+            span,
+            members: vec![],
+        };
+
+        let union_id = self.type_table.intern_union(union_);
+        let type_id = self
+            .type_table
+            .intern_type(Type::Comptime(Comptime::Union(union_id)));
+
+        self.symbol_types.insert(sym, type_id);
+
+        Ok(())
+    }
+
     fn register_const_decl(
         &mut self,
         span: Span,
@@ -1521,6 +1653,9 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
             }
             hir::ConstValue::Enum { members, .. } => {
                 self.register_enum_const_decl(&constant.name, span, constant.sym, members)
+            }
+            hir::ConstValue::Union { .. } => {
+                self.register_union_const_decl(&constant.name, span, constant.sym)
             }
 
             // Note: we're skipping procedures, types and values because
@@ -1594,6 +1729,37 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
         Ok(())
     }
 
+    fn infer_union_const_decl(
+        &mut self,
+        sym: SymbolId,
+        members: &[hir::UnionMember],
+    ) -> TypeCheckResult<()> {
+        let type_id = self
+            .symbol_types
+            .get(&sym)
+            .expect("bug: no type found for registered union constant");
+        let union_id = match self.type_table.get_type(*type_id) {
+            Type::Comptime(Comptime::Union(id)) => *id,
+            _ => panic!("bug: invalid comptime type for registered union constant"),
+        };
+
+        let members = members
+            .iter()
+            .map(|f| {
+                Ok(UnionMember {
+                    name: f.name.to_owned(),
+                    span: f.span,
+                    ty: self.infer_type_hint(&f.hint)?,
+                })
+            })
+            .collect::<TypeCheckResult<Vec<_>>>()?;
+
+        let union_ = self.type_table.get_union_mut(union_id);
+        union_.members = members;
+
+        Ok(())
+    }
+
     fn infer_proc_const_decl(
         &mut self,
         sym: SymbolId,
@@ -1640,6 +1806,9 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
                 self.infer_struct_const_decl(constant.sym, fields)
             }
             hir::ConstValue::Enum { repr: ty, .. } => self.infer_enum_const_decl(constant.sym, ty),
+            hir::ConstValue::Union { members } => {
+                self.infer_union_const_decl(constant.sym, members)
+            }
             hir::ConstValue::Proc { params, result, .. } => {
                 self.infer_proc_const_decl(constant.sym, params, result)
             }
@@ -1735,6 +1904,41 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
             sym,
             ty: type_id,
             value: tir::ConstValue::Enum { repr, members },
+        })
+    }
+
+    fn check_union_const_decl(
+        &mut self,
+        name: String,
+        sym: SymbolId,
+        members: Vec<hir::UnionMember>,
+    ) -> TypeCheckResult<tir::ConstDecl> {
+        let type_id = self
+            .symbol_types
+            .get(&sym)
+            .expect("bug: no type found for registered union constant");
+        let union_id = match self.type_table.get_type(*type_id) {
+            Type::Comptime(Comptime::Union(id)) => *id,
+            _ => panic!("bug: invalid comptime type for registered union constant"),
+        };
+
+        let union_ = self.type_table.get_union(union_id);
+
+        Ok(tir::ConstDecl {
+            name,
+            sym,
+            ty: *type_id,
+            value: tir::ConstValue::Union {
+                members: members
+                    .into_iter()
+                    .zip(&union_.members)
+                    .map(|(field, sema_field)| tir::UnionMember {
+                        span: field.span,
+                        name: field.name,
+                        ty: sema_field.ty,
+                    })
+                    .collect(),
+            },
         })
     }
 
@@ -1835,15 +2039,15 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
 
                 Ok(())
             }
-            hir::ExprKind::Struct { fields, .. } => match fields {
-                hir::StructInitFields::Named(fields) => {
+            hir::ExprKind::Constructor { fields, .. } => match fields {
+                hir::ConstructorFields::Named(fields) => {
                     for field in fields {
                         self.ensure_value_is_const(&field.value)?;
                     }
 
                     Ok(())
                 }
-                hir::StructInitFields::Ordered(fields) => {
+                hir::ConstructorFields::Ordered(fields) => {
                     for field in fields {
                         self.ensure_value_is_const(&field)?;
                     }
@@ -1911,6 +2115,9 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
             }
             hir::ConstValue::Enum { members, .. } => {
                 self.check_enum_const_decl(constant.name, constant.sym, members)
+            }
+            hir::ConstValue::Union { members } => {
+                self.check_union_const_decl(constant.name, constant.sym, members)
             }
             hir::ConstValue::Proc { params, block, .. } => {
                 self.check_proc_const_decl(span, constant.name, constant.sym, params, block)
