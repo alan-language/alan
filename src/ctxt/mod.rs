@@ -1,6 +1,7 @@
 pub mod debug;
 pub mod emit;
 pub mod errors;
+pub mod key_value;
 pub mod opt;
 pub mod source_map;
 
@@ -9,6 +10,7 @@ use crate::{
     ctxt::{
         debug::DebugOptions,
         errors::CompileError,
+        key_value::KeyValue,
         opt::OptLevel,
         source_map::{FileId, SourceMap},
     },
@@ -40,7 +42,7 @@ pub struct CompileInput {
     pub linker: Linker,
     pub linker_flags: Vec<String>,
     pub optlevel: OptLevel,
-    pub emit: Option<Vec<emit::EmitKind>>,
+    pub emit: Option<Vec<KeyValue>>,
     pub target: Option<String>,
     pub dbg_opts: DebugOptions,
 }
@@ -204,11 +206,14 @@ impl CompileCtxt {
 
     fn emit_object<'llvm>(
         &self,
-        name: &str,
+        name: Option<&str>,
         codegen_results: &CodegenResults<'llvm>,
     ) -> Result<(), CompileError> {
-        let mod_name = format!("{}.o", name);
-        let obj_path = PathBuf::from(&mod_name);
+        let name = name.map(String::from).unwrap_or_else(|| {
+            format!("{}.o", codegen_results.module.get_name().to_string_lossy())
+        });
+
+        let obj_path = PathBuf::from(&name);
 
         codegen_results.machine.write_to_file(
             &codegen_results.module,
@@ -221,17 +226,36 @@ impl CompileCtxt {
 
     fn emit_assembly<'llvm>(
         &self,
-        name: &str,
+        name: Option<&str>,
         codegen_results: &CodegenResults<'llvm>,
     ) -> Result<(), CompileError> {
-        let mod_name = format!("{}.s", name);
-        let obj_path = PathBuf::from(&mod_name);
+        let name = name.map(String::from).unwrap_or_else(|| {
+            format!("{}.s", codegen_results.module.get_name().to_string_lossy())
+        });
+
+        let obj_path = PathBuf::from(&name);
 
         codegen_results.machine.write_to_file(
             &codegen_results.module,
             FileType::Assembly,
             &obj_path,
         )?;
+
+        Ok(())
+    }
+
+    fn emit_ir<'llvm>(
+        &self,
+        name: Option<&str>,
+        codegen_results: &CodegenResults<'llvm>,
+    ) -> Result<(), CompileError> {
+        let name = name.map(String::from).unwrap_or_else(|| {
+            format!("{}.ll", codegen_results.module.get_name().to_string_lossy())
+        });
+
+        let obj_path = PathBuf::from(&name);
+
+        codegen_results.module.print_to_file(&obj_path)?;
 
         Ok(())
     }
@@ -274,21 +298,14 @@ impl CompileCtxt {
 
         if let Some(emits) = &self.input.emit {
             for emit in emits {
-                match emit {
-                    emit::EmitKind::Asm => self.emit_assembly(
-                        &codegen_results.module.get_name().to_string_lossy(),
-                        &codegen_results,
-                    )?,
-                    emit::EmitKind::Obj => self.emit_object(
-                        &codegen_results.module.get_name().to_string_lossy(),
-                        &codegen_results,
-                    )?,
-                    emit::EmitKind::Ir => {
-                        let mod_name = codegen_results.module.get_name().to_string_lossy();
-                        let out_path = PathBuf::from(format!("{}.ll", mod_name));
+                let kind = emit.key();
+                let val = emit.value();
 
-                        codegen_results.module.print_to_file(out_path)?;
-                    }
+                match kind {
+                    "asm" => self.emit_assembly(val, &codegen_results)?,
+                    "obj" => self.emit_object(val, &codegen_results)?,
+                    "ir" => self.emit_ir(val, &codegen_results)?,
+                    _ => return Err(errors::ArgumentError::InvalidEmit(kind.to_string()).into()),
                 };
             }
         } else {

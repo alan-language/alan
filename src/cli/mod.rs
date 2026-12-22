@@ -1,11 +1,10 @@
 use crate::{
     ctxt::{
-        CompileCtxt, CompileInput, debug::DebugOptions, emit, errors::CompileError, opt::OptLevel,
+        CompileCtxt, CompileInput, debug::DebugOptions,  errors::CompileError, key_value::KeyValue, opt::OptLevel,
     }, link::Linker,
 };
 use clap::{Parser, ValueEnum};
 use std::path::PathBuf;
-
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 enum PrintInnerArg {
@@ -33,7 +32,7 @@ struct Args {
     optlevel: char,
     
     #[arg(long, value_delimiter=',', help = "A list of types of output for the compiler to emit")]
-    emit: Option<Vec<emit::EmitKind>>,
+    emit: Option<Vec<KeyValue>>,
     
     #[arg(long, help = "A target for which program will be compiled to")]
     target: Option<String>,
