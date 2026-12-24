@@ -7,6 +7,7 @@ use clap::{Parser, ValueEnum};
 use std::path::PathBuf;
 
 pub mod key_value;
+pub mod raw_args;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 enum PrintInnerArg {
@@ -27,8 +28,8 @@ struct Args {
     #[arg(short, long)]
     linker: Option<Linker>,
 
-    #[arg(long, num_args = 1.., allow_hyphen_values = true)]
-    linker_flags: Vec<String>,
+    #[arg(long, require_equals = true)]
+    linker_flags: raw_args::RawArgs,
 
     #[arg(short('O'), default_value_t = '0')]
     optlevel: char,
@@ -100,7 +101,7 @@ pub fn run() {
     let mut ctxt = CompileCtxt::new(CompileInput {
         files: args.files,
         linker: args.linker.unwrap_or(Linker::Mold),
-        linker_flags: args.linker_flags,
+        linker_flags: args.linker_flags.0,
         optlevel,
         emits: emit_opts,
         target: args.target,

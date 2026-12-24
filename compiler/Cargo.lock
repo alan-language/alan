@@ -98,6 +98,7 @@ dependencies = [
  "nohash-hasher",
  "phf",
  "rayon",
+ "shlex",
  "smallvec",
  "thin-vec",
  "thiserror",
