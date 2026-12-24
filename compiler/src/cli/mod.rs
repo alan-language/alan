@@ -29,7 +29,7 @@ struct Args {
     linker: Option<Linker>,
 
     #[arg(long, require_equals = true)]
-    linker_flags: raw_args::RawArgs,
+    linker_flags: Option<raw_args::RawArgs>,
 
     #[arg(short('O'), default_value_t = '0')]
     optlevel: char,
@@ -101,7 +101,7 @@ pub fn run() {
     let mut ctxt = CompileCtxt::new(CompileInput {
         files: args.files,
         linker: args.linker.unwrap_or(Linker::Mold),
-        linker_flags: args.linker_flags.0,
+        linker_flags: args.linker_flags.map(|x| x.0).unwrap_or(vec![]),
         optlevel,
         emits: emit_opts,
         target: args.target,
