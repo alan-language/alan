@@ -1,11 +1,12 @@
 use crate::{
-    ctxt::{
-        CompileCtxt, CompileInput, debug::DebugOptions, emit, errors::CompileError, opt::OptLevel,
+    cli::key_value::KeyValue, ctxt::{
+        CompileCtxt, CompileInput, debug::DebugOptions, emit::Emit, errors::{ArgumentError, CompileError}, opt::OptLevel,
     }, link::Linker,
 };
 use clap::{Parser, ValueEnum};
 use std::path::PathBuf;
 
+pub mod key_value;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 enum PrintInnerArg {
@@ -31,15 +32,24 @@ struct Args {
 
     #[arg(short('O'), default_value_t = '0')]
     optlevel: char,
-    
-    #[arg(long, value_delimiter=',', help = "A list of types of output for the compiler to emit")]
-    emit: Option<Vec<emit::EmitKind>>,
-    
+
+    #[arg(
+        long,
+        value_delimiter = ',',
+        help = "A list of types of output for the compiler to emit"
+    )]
+    emit: Option<Vec<KeyValue>>,
+
     #[arg(long, help = "A target for which program will be compiled to")]
     target: Option<String>,
 
-    #[arg(long, value_delimiter=',', required = false, help = "A list of inner structures to print when file is being compiled")]
-    print_inner: Vec<PrintInnerArg>
+    #[arg(
+        long,
+        value_delimiter = ',',
+        required = false,
+        help = "A list of inner structures to print when file is being compiled"
+    )]
+    print_inner: Vec<PrintInnerArg>,
 }
 
 pub fn run() {
@@ -52,7 +62,7 @@ pub fn run() {
             let report: miette::Report = err.into();
 
             eprintln!("{report:?}");
-            
+
             return;
         }
     };
@@ -65,14 +75,36 @@ pub fn run() {
         print_timings: args.print_inner.contains(&PrintInnerArg::Timings),
     };
 
+    let emit_opts: Vec<Emit> = args
+        .emit
+        .unwrap_or_default()
+        .into_iter()
+        .map(|KeyValue { key, value }| {
+            let output_path = value.map(PathBuf::from);
+
+            match key.as_str() {
+                "asm" => Emit::Asm { output_path },
+                "obj" => Emit::Obj { output_path },
+                "ir" => Emit::Ir { output_path },
+                _ => {
+                    let report: miette::Report = ArgumentError::InvalidEmitKind(key).into();
+
+                    eprintln!("{report}");
+
+                    std::process::exit(1);
+                }
+            }
+        })
+        .collect();
+
     let mut ctxt = CompileCtxt::new(CompileInput {
         files: args.files,
         linker: args.linker.unwrap_or(Linker::Mold),
         linker_flags: args.linker_flags,
         optlevel,
-        emit: args.emit,
+        emits: emit_opts,
         target: args.target,
-        dbg_opts
+        dbg_opts,
     });
 
     if let Err(err) = ctxt.compile() {

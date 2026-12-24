@@ -14,7 +14,9 @@ use crate::ctxt::opt::VALID_OPT_LEVELS;
 #[derive(Error, Diagnostic, Debug)]
 pub enum ArgumentError {
     #[error("invalid optimization level `{0}`. Use one of these: {VALID_OPT_LEVELS:?}")]
-    InvalidOptLevel(char)
+    InvalidOptLevel(char),
+    #[error("Invalid emit kind: {0}. Available options: asm, obj, ir.")]
+    InvalidEmitKind(String)
 }
 
 /// Defines compile error
