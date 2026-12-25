@@ -1,0 +1,44 @@
+init_window :: extern "InitWindow" |width: s32, height: s32, title: *u8|;
+window_should_close :: extern "WindowShouldClose" || -> bool;
+close_window :: extern "CloseWindow" ||;
+
+_raw_draw_rectangle :: extern "DrawRectangle" |x: s32, y: s32, width: s32, height: s32, color: u32|;
+_raw_draw_rectangle_lines :: extern "DrawRectangleLines" |x: s32, y: s32, width: s32, height: s32, color: u32|;
+_raw_draw_circle :: extern "DrawCircle" |x: s32, y: s32, radius: f32, color: u32|;
+_raw_clear_background :: extern "ClearBackground" |color: u32|;
+
+begin_drawing :: extern "BeginDrawing" ||;
+end_drawing :: extern "EndDrawing" ||;
+
+is_key_down :: extern "IsKeyDown" |key: s32| -> bool;
+set_target_fps :: extern "SetTargetFPS" |fps: s32|;
+
+Color :: struct {
+  r: u8;
+  g: u8;
+  b: u8;
+  a: u8
+}
+
+_color_to_u32 :: |color: Color| -> u32 {
+    return (color.r as u32)
+    | ((color.g as u32) << 8)
+    | ((color.b as u32) << 16)
+    | ((color.a as u32) << 24);
+}
+
+draw_rectangle :: |x: s32, y: s32, width: s32, height: s32, color: Color| {
+    _raw_draw_rectangle(x, y, width, height, _color_to_u32(color));
+}
+
+draw_rectangle_lines :: |x: s32, y: s32, width: s32, height: s32, color: Color| {
+    _raw_draw_rectangle_lines(x, y, width, height, _color_to_u32(color));
+}
+
+draw_circle :: |x: s32, y: s32, radius: f32, color: Color| {
+    _raw_draw_circle(x, y, radius, _color_to_u32(color));
+}
+
+clear_background :: |color: Color| {
+    _raw_clear_background(_color_to_u32(color));
+}

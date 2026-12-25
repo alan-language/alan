@@ -1,3 +1,4 @@
+pub mod abi;
 pub mod errors;
 
 use crate::{
@@ -31,11 +32,6 @@ use nohash_hasher::BuildNoHashHasher;
 use thin_vec::ThinVec;
 
 pub type CodegenResult<T> = Result<T, CodegenError>;
-
-pub enum ConstState<'llvm> {
-    InProcess,
-    Evaluated(BasicValueEnum<'llvm>),
-}
 
 pub enum SymbolValue<'llvm> {
     Func(FunctionValue<'llvm>),
